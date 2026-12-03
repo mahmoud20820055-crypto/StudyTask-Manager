@@ -8,6 +8,28 @@ The project ships as a single Docker image that contains a JSON REST API and a
 simple web UI. Data is stored in SQLite inside a Docker volume, so tasks
 survive container restarts.
 
+## Production URL
+
+The application is deployed on a remote Ubuntu 24.04 cloud server (GitHub
+Codespaces) and runs inside Docker:
+
+**<https://glowing-space-memory-5vqp669rwv7wfvpx-8000.app.github.dev>**
+
+| Endpoint     | URL |
+|--------------|-----|
+| Web UI       | <https://glowing-space-memory-5vqp669rwv7wfvpx-8000.app.github.dev/> |
+| Health check | <https://glowing-space-memory-5vqp669rwv7wfvpx-8000.app.github.dev/health> |
+| API stats    | <https://glowing-space-memory-5vqp669rwv7wfvpx-8000.app.github.dev/api/stats> |
+
+> **Note:** the first time you open the link in a browser, GitHub shows a
+> short notice page for forwarded ports. Click **Continue** to reach the app.
+> The server stops automatically after a period of inactivity; if the link does
+> not respond, it has to be started again from
+> [github.com/codespaces](https://github.com/codespaces). The container uses
+> `--restart unless-stopped`, so the app comes back up on its own.
+
+See [Deploying to a VPS](#deploying-to-a-vps) for the full steps.
+
 ## Tech stack
 
 | Layer      | Technology                         |
@@ -93,6 +115,98 @@ docker volume rm studytask-data
 
 With Compose: `docker compose down` (add `-v` to delete the data volume too).
 
+## Deploying to a VPS
+
+These steps deploy the project on any Linux server (VPS) using the same Docker
+workflow as on a local machine. They were used to deploy the
+[production instance](#production-url).
+
+### 1. Connect to the server
+
+Open a terminal on the server: SSH (`ssh user@<server-ip>`), the provider's
+web terminal, or for GitHub Codespaces:
+
+```bash
+gh codespace ssh -c <codespace-name>
+```
+
+### 2. Install Git and Docker (if not installed)
+
+Check first:
+
+```bash
+git --version
+docker --version
+docker compose version
+```
+
+If something is missing on Ubuntu/Debian:
+
+```bash
+sudo apt update && sudo apt install -y git
+curl -fsSL https://get.docker.com | sudo sh     # official Docker install script
+sudo systemctl enable --now docker
+sudo usermod -aG docker $USER                   # optional: run docker without sudo (log out and in again)
+```
+
+### 3. Clone the repository
+
+```bash
+mkdir -p ~/vps && cd ~/vps
+git clone https://github.com/mahmoud20820055-crypto/StudyTask-Manager.git
+cd StudyTask-Manager
+```
+
+### 4. Build and run the container
+
+```bash
+docker build -t studytask-manager .
+docker run -d --name studytask-manager --restart unless-stopped \
+  -p 8000:8000 -v studytask-data:/data studytask-manager
+```
+
+`--restart unless-stopped` starts the container again automatically after a
+server reboot. Alternatively: `docker compose up -d --build`.
+
+### 5. Verify the deployment
+
+```bash
+docker ps                                  # STATUS should show (healthy)
+docker logs studytask-manager              # gunicorn is listening on 0.0.0.0:8000
+curl http://localhost:8000/health          # {"service":"studytask-manager","status":"ok"}
+```
+
+### 6. Expose the port to the internet
+
+- **Regular VPS:** allow TCP port `8000` in the provider's firewall / security
+  group (and `sudo ufw allow 8000/tcp` if UFW is enabled), then open
+  `http://<server-ip>:8000`.
+- **GitHub Codespaces:** forward port 8000 and make it public:
+
+  ```bash
+  gh codespace ports forward 8000:8000 -c <codespace-name>    # registers the port
+  gh codespace ports visibility 8000:public -c <codespace-name>
+  ```
+
+  The app is then available at `https://<codespace-name>-8000.app.github.dev`.
+
+### Updating the deployment
+
+```bash
+cd ~/vps/StudyTask-Manager
+git pull
+docker build -t studytask-manager .
+docker rm -f studytask-manager
+docker run -d --name studytask-manager --restart unless-stopped \
+  -p 8000:8000 -v studytask-data:/data studytask-manager
+```
+
+The tasks are kept because they live in the `studytask-data` volume.
+
+Deployment screenshots are in
+[`docs/screenshots/vps/`](docs/screenshots/vps/), and the problems I faced are
+described in [`docs/notes.md`](docs/notes.md#deploying-to-a-vps-assignment-3).
+
 ## Configuration
 
 | Variable        | Default          | Description                                   |
@@ -169,11 +283,13 @@ More details are in [`docs/notes.md`](docs/notes.md).
 ## Screenshots
 
 Screenshots of the build, the running container and the application are in
-[`docs/screenshots/`](docs/screenshots/).
+[`docs/screenshots/`](docs/screenshots/). Screenshots of the production
+deployment (Assignment #3) are in
+[`docs/screenshots/vps/`](docs/screenshots/vps/).
 
 ## Author
 
-Mahmoud Basel Al-Juaidi (120230589) - OS Lab, Assignment #2.
+Mahmoud Basel Al-Juaidi (120230589) - OS Lab, Assignments #2 and #3.
 
 This project was built from scratch for the assignment; it is not based on an
 existing open-source project.
